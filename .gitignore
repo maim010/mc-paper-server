@@ -11,5 +11,9 @@ libraries/
 eula.txt
 server.log
 playit.log
+playitd.log
+playit-secret
+claim.log
+exchange.log
 crash-reports/
 *.log

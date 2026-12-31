@@ -28,29 +28,25 @@ else
 fi
 
 echo "==== [2/2] playit 穿透 ===="
-# 1) 确保守护进程在跑
+# 1) 确保守护进程在跑（优先用本地保存的 secret 文件，权限600，不入库）
+SECRET_FILE="$SERVER_DIR/playit-secret"
 if pgrep -x playitd >/dev/null; then
   echo "playitd 已在运行"
+elif [ -f "$SECRET_FILE" ]; then
+  sudo nohup playitd --secret "$(cat "$SECRET_FILE")" >> "$SERVER_DIR/playitd.log" 2>&1 &
+  sleep 10
+  pgrep -x playitd >/dev/null && echo "✅ playitd 已用已保存的 secret 启动" || echo "⚠️ playitd 启动失败，查看 playitd.log"
 else
-  sudo nohup playitd >> "$SERVER_DIR/playitd.log" 2>&1 &
-  sleep 6
-  pgrep -x playitd >/dev/null && echo "✅ playitd 已启动" || echo "⚠️ playitd 启动失败，查看 playitd.log"
-fi
-
-# 2) 检查是否已授权（有 secret 就直接用；没有则在 tmux 里挂一个持久 exchange 等你 claim）
-SECRET=$(playit secret-path 2>/dev/null | tr -d '\r')
-if [ -n "$SECRET" ] && [ -f "$SECRET" ]; then
-  echo "✅ playit 已授权，tunnel 会由 playitd 自动连接"
-else
-  echo "ℹ️ 尚未授权，正在 tmux 中启动 claim（进程会脱离 SSH 持续等待）..."
+  echo "ℹ️ 无 secret 文件，先挂 claim 流程"
   CODE=$(playit claim generate 2>/dev/null | tr -d '[:space:]')
-  tmux new-session -d -s playit_claim "playit claim exchange $CODE --wait 0 2>&1 | tee $SERVER_DIR/claim.log" 2>/dev/null \
-    || tmux new-session -d -s playit_claim "bash -c 'playit claim exchange $CODE --wait 0 2>&1 | tee $SERVER_DIR/claim.log; exec bash'"
-  sleep 5
-  echo "----------------------------------------"
-  echo "👉 请到 playit.gg 输入代码完成授权: $CODE"
-  echo "   链接: $(playit claim url "$CODE" --name paper-26.2 2>/dev/null | tr -d '\r')"
-  echo "----------------------------------------"
+  echo "👉 到 playit.gg 输入代码授权: $CODE"
+  echo "   或打开: $(playit claim url "$CODE" --name paper-26.2 2>/dev/null | tr -d '\r')"
+  # exchange 拿到 secret 后保存到文件（需已装 tmux；没有则前台运行）
+  if command -v tmux >/dev/null; then
+    tmux new-session -d -s playit_claim "bash -c 'playit claim exchange $CODE --wait 0 2>&1 | tee $SERVER_DIR/claim.log; exec bash'"
+  else
+    sudo apt-get install -y -qq tmux >/dev/null 2>&1 && tmux new-session -d -s playit_claim "bash -c 'playit claim exchange $CODE --wait 0 2>&1 | tee $SERVER_DIR/claim.log; exec bash'"
+  fi
 fi
 
 echo "==== 完成 ===="
