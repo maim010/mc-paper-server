@@ -38,33 +38,19 @@ exec java -Xms2G -Xmx4G \
 EOF
 chmod +x start.sh
 
-echo "==== [4/5] 启动 Minecraft 服务端 ===="
+echo "==== [4/5] 应用服务器配置（离线/生存/困难/白名单/OP 等）===="
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 if pgrep -f "$PAPER_JAR" >/dev/null; then
-  echo "服务端已在运行，跳过启动"
-else
-  nohup ./start.sh > "$LOG" 2>&1 &
-  echo "等待服务器就绪（最多 180 秒）..."
-  for i in $(seq 1 90); do
-    if grep -qE 'Done \(' "$LOG" 2>/dev/null; then
-      break
-    fi
-    sleep 2
-  done
+  echo "服务端正在运行，先优雅停止以应用配置..."
+  pkill -f "$PAPER_JAR" || true
+  for i in $(seq 1 30); do pgrep -f "$PAPER_JAR" >/dev/null || break; sleep 2; done
 fi
-echo "---- server.log 最后 20 行 ----"
-tail -20 "$LOG" || true
+bash "$SCRIPT_DIR/configure.sh" "$SERVER_DIR"
 
-echo "==== [5/5] 安装并启动 playit.gg 内网穿透 ===="
-if ! command -v playit >/dev/null; then
-  curl -fsSL https://packages.playit.gg/install.sh | sudo bash
+echo "==== [5/5] 安装并启动 playit.gg + 启动服务端 ===="
+if ! command -v playitd >/dev/null; then
+  curl -fsSL https://packages.playit.gg/install.sh | sudo bash -s -- -y
 fi
-if pgrep -x playit >/dev/null; then
-  echo "playit 已在运行，跳过启动"
-else
-  nohup playit > "$SERVER_DIR/playit.log" 2>&1 &
-  sleep 10
-fi
-echo "---- playit.log（含 Claim Code / 授权链接）----"
-cat "$SERVER_DIR/playit.log" || true
+bash "$SCRIPT_DIR/start-all.sh" "$SERVER_DIR"
 
 echo "==== 全部完成 ===="
