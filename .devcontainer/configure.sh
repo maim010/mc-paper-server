@@ -30,7 +30,7 @@ set_prop broadcast-console-to-ops true # 控制台消息广播给OP
 set_prop hide-online-players false     # 不隐藏在线玩家列表
 
 # OP: yyq 权限等级4（离线模式固定 UUID）
-if [ ! -f ops.json ]; then
+if [ ! -f ops.json ] || ! grep -q '"yyq"' ops.json; then
 cat > ops.json <<'EOF'
 [
   {
@@ -44,7 +44,7 @@ EOF
 fi
 
 # 白名单: hyh, yffs, yyq（离线模式固定 UUID）
-if [ ! -f whitelist.json ]; then
+if [ ! -f whitelist.json ] || ! grep -q '"hyh"' whitelist.json; then
 cat > whitelist.json <<'EOF'
 [
   {"uuid": "13acc258-1adb-32db-ad36-cc8583935f77", "name": "hyh"},
