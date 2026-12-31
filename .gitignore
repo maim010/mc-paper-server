@@ -1,0 +1,15 @@
+# 服务器运行时文件（不要提交）
+*.jar
+logs/
+world/
+world*/
+world_nether/
+world_the_end/
+plugins/
+cache/
+libraries/
+eula.txt
+server.log
+playit.log
+crash-reports/
+*.log
