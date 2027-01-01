@@ -61,24 +61,33 @@ if [ ! -d "$BRIDGE_DIR/.git" ]; then
 else
   (cd "$BRIDGE_DIR" && git pull -q --ff-only 2>/dev/null) || true
 fi
-# 2) 装依赖（GitHub 依赖偶尔抽风，重试3次）
-if [ ! -d "$BRIDGE_DIR/node_modules/ws" ] || [ ! -d "$BRIDGE_DIR/node_modules/minecraft-protocol" ]; then
+# 2) 装依赖（GitHub 依赖偶尔抽风，重试3次；package.json 有变化也会自动重装）
+PKG_HASH=$(md5sum package.json 2>/dev/null | cut -d" " -f1)
+OLD_HASH=$(cat node_modules/.pkg-hash 2>/dev/null || echo "")
+if [ ! -d "$BRIDGE_DIR/node_modules/ws" ] || [ ! -d "$BRIDGE_DIR/node_modules/minecraft-protocol" ] || [ "$PKG_HASH" != "$OLD_HASH" ]; then
   for i in 1 2 3; do
-    (cd "$BRIDGE_DIR" && npm install --no-audit --no-fund >npm-install.log 2>&1) && break
+    (cd "$BRIDGE_DIR" && npm install --no-audit --no-fund >npm-install.log 2>&1) && { echo "$PKG_HASH" > "$BRIDGE_DIR/node_modules/.pkg-hash"; break; }
     echo "npm install 第$i次失败，重试..."; sleep 5
   done
 fi
-# 3) 启动（pid 文件判活）
+# 3) 启动（pid 文件判活；代码有更新则自动重启）
 BPID_FILE="$BRIDGE_DIR/bridge.pid"
-if [ -f "$BPID_FILE" ] && kill -0 "$(cat "$BPID_FILE")" 2>/dev/null; then
-  echo "bridge 已在运行 (pid $(cat "$BPID_FILE"))，跳过"
+NEW_HEAD=$(cd "$BRIDGE_DIR" && git rev-parse HEAD)
+OLD_HEAD=$(cat "$BRIDGE_DIR/.bridge-head" 2>/dev/null || echo "")
+if [ -f "$BPID_FILE" ] && kill -0 "$(cat "$BPID_FILE")" 2>/dev/null && [ "$NEW_HEAD" = "$OLD_HEAD" ]; then
+  echo "bridge 已在运行且代码无更新 (pid $(cat "$BPID_FILE"))，跳过"
 else
+  [ -f "$BPID_FILE" ] && kill "$(cat "$BPID_FILE")" 2>/dev/null || true
+  sleep 2
   cd "$BRIDGE_DIR"
   PORT="$BRIDGE_PORT" HOST=0.0.0.0 ALLOW_HOSTS="localhost,127.0.0.1" \
     nohup node server.js >> bridge.log 2>&1 &
   echo $! > "$BPID_FILE"
+  echo "$NEW_HEAD" > "$BRIDGE_DIR/.bridge-head"
   sleep 6
-  if grep -q "bridge listening" bridge.log 2>/dev/null; then
+  if [ "$NEW_HEAD" != "$OLD_HEAD" ] && [ -n "$OLD_HEAD" ]; then
+    echo "✅ bridge 已按最新代码重启 ($(git log --oneline -1))"
+  elif grep -q "bridge listening" <(tail -20 bridge.log); then
     echo "✅ bridge 已启动: ws://0.0.0.0:$BRIDGE_PORT/ws（只允许连本机 MC）"
   else
     echo "⚠️ bridge 疑似未就绪，查看 $BRIDGE_DIR/bridge.log"; tail -5 bridge.log
