@@ -9,12 +9,17 @@ PAPER_BUILD=135
 PAPER_JAR="paper-${PAPER_VERSION}-${PAPER_BUILD}.jar"
 PAPER_SHA256="ef3dbc68b013deafdbbee3bebf1ba351671ebcda94a8f136809b7532d5ba2fe1"
 
-echo "==== [1/5] 安装 Java 25 (Paper ${PAPER_VERSION} 要求) ===="
+echo "==== [1/6] 安装 Java 25 (Paper ${PAPER_VERSION} 要求) ===="
 if ! command -v java >/dev/null || ! java -version 2>&1 | grep -qE 'version "(2[5-9]|[3-9][0-9])'; then
   sudo apt-get update -qq
   sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -qq openjdk-25-jre-headless curl
 fi
 java -version
+# opusmc-bridge 需要的 Node.js 与 tmux/git
+if ! command -v node >/dev/null || [ "$(node -v | sed 's/v\([0-9]*\).*/\1/')" -lt 18 ]; then
+  sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -qq nodejs npm tmux git
+fi
+node -v
 
 echo "==== [2/5] 下载 Paper ${PAPER_VERSION} build ${PAPER_BUILD} ===="
 mkdir -p "$SERVER_DIR"

@@ -1,10 +1,13 @@
 #!/usr/bin/env bash
-# 一键启动：Paper 26.2 服务端 + playit 穿透（幂等，已在运行则跳过）
+# 一键启动：Paper 26.2 服务端 + playit 穿透 + opusmc-bridge（幂等，已在运行则跳过）
 set -euo pipefail
 SERVER_DIR="${1:-$HOME/paper-server}"
+BRIDGE_DIR="$HOME/opusmc-bridge"
+BRIDGE_REPO="https://github.com/maim010/opusmc-bridge.git"
+BRIDGE_PORT=8780
 cd "$SERVER_DIR"
 
-echo "==== [1/2] Minecraft 服务端 ===="
+echo "==== [1/3] Minecraft 服务端 ===="
 if pgrep -f "paper-26.2-13" >/dev/null; then
   echo "MC 服务端已在运行，跳过"
 else
@@ -27,7 +30,7 @@ else
   fi
 fi
 
-echo "==== [2/2] playit 穿透 ===="
+echo "==== [2/3] playit 穿透 ===="
 # 1) 确保守护进程在跑（优先用本地保存的 secret 文件，权限600，不入库）
 SECRET_FILE="$SERVER_DIR/playit-secret"
 if pgrep -x playitd >/dev/null; then
@@ -49,5 +52,39 @@ else
   fi
 fi
 
+echo "==== [3/3] opusmc-bridge（网页 WebSocket ↔ MC 桥）===="
+mkdir -p "$BRIDGE_DIR"
+# 1) 拉代码（首次浅克隆，之后 fast-forward 更新）
+if [ ! -d "$BRIDGE_DIR/.git" ]; then
+  git clone --depth 1 "$BRIDGE_REPO" "$BRIDGE_DIR" >/dev/null 2>&1 || {
+    rm -rf "$BRIDGE_DIR"; git clone --depth 1 "$BRIDGE_REPO" "$BRIDGE_DIR" >/dev/null; }
+else
+  (cd "$BRIDGE_DIR" && git pull -q --ff-only 2>/dev/null) || true
+fi
+# 2) 装依赖（GitHub 依赖偶尔抽风，重试3次）
+if [ ! -d "$BRIDGE_DIR/node_modules/ws" ] || [ ! -d "$BRIDGE_DIR/node_modules/minecraft-protocol" ]; then
+  for i in 1 2 3; do
+    (cd "$BRIDGE_DIR" && npm install --no-audit --no-fund >npm-install.log 2>&1) && break
+    echo "npm install 第$i次失败，重试..."; sleep 5
+  done
+fi
+# 3) 启动（pid 文件判活）
+BPID_FILE="$BRIDGE_DIR/bridge.pid"
+if [ -f "$BPID_FILE" ] && kill -0 "$(cat "$BPID_FILE")" 2>/dev/null; then
+  echo "bridge 已在运行 (pid $(cat "$BPID_FILE"))，跳过"
+else
+  cd "$BRIDGE_DIR"
+  PORT="$BRIDGE_PORT" HOST=0.0.0.0 ALLOW_HOSTS="localhost,127.0.0.1" \
+    nohup node server.js >> bridge.log 2>&1 &
+  echo $! > "$BPID_FILE"
+  sleep 6
+  if grep -q "bridge listening" bridge.log 2>/dev/null; then
+    echo "✅ bridge 已启动: ws://0.0.0.0:$BRIDGE_PORT/ws（只允许连本机 MC）"
+  else
+    echo "⚠️ bridge 疑似未就绪，查看 $BRIDGE_DIR/bridge.log"; tail -5 bridge.log
+  fi
+fi
+
 echo "==== 完成 ===="
-echo "查看服务器日志: tail -f $SERVER_DIR/server.log"
+echo "MC 日志:    tail -f $SERVER_DIR/server.log"
+echo "bridge 日志: tail -f $BRIDGE_DIR/bridge.log"
