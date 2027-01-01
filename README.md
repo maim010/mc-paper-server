@@ -20,10 +20,27 @@ bash /workspaces/mc-paper-server/.devcontainer/start-all.sh
 
 ## opusmc-bridge 对外访问
 
-桥在 Codespace 的 8780 端口，浏览器要能连需要公网地址，二选一：
+桥在 Codespace 的 8780 端口。**推荐：Codespace 端口设 Public**（实测可用，浏览器网页直接连）：
 
-- **playit 加 http 隧道**（推荐）：playit.gg 控制台 → 本 agent → 添加隧道 → 类型 `http`、端口 `8780`，得到 `https://xxx.serve.playit.gg`；网页 proxy 填 `wss://xxx.serve.playit.gg/ws?host=localhost&port=25565`
-- **Codespace 端口设 Public**：浏览器打开 Codespace → PORTS 面板 → 8780 → Port Visibility 改成 Public，用 `https://<codespace名>-8780.app.github.dev/ws?host=localhost&port=25565`
+> 注意：GitHub 公开的 REST API 端点不可用（404），必须用 gh CLI；且端口要先注册进转发表。
+> 在**你自己电脑**（装了 gh，`gh auth login` 过）执行：
+
+```bash
+gh codespace ports forward 8780:8780 -c <codespace名>     # 注册（命令会挂住，Ctrl+C 后已生效）
+gh codespace ports visibility 8780:public -c <codespace名> # 设公开，免登录
+```
+
+**Codespace 重启后端口会退回 private，需重新跑这两条。** 也可以在浏览器打开 Codespace 的 PORTS 面板里手动把 8780 改成 Public。
+
+验证（应返回 ok）：`curl https://<codespace名>-8780.app.github.dev/healthz`
+
+opusMC 网页 proxy 填：
+
+```
+wss://<codespace名>-8780.app.github.dev/ws?host=localhost&port=25565
+```
+
+备用方案：playit 加 http 隧道指向 8780（Codespace 重启不丢配置，但免费域名可能变）。
 
 ## 手动操作
 
