@@ -62,8 +62,8 @@ else
   (cd "$BRIDGE_DIR" && git pull -q --ff-only 2>/dev/null) || true
 fi
 # 2) 装依赖（GitHub 依赖偶尔抽风，重试3次；package.json 有变化也会自动重装）
-PKG_HASH=$(md5sum package.json 2>/dev/null | cut -d" " -f1)
-OLD_HASH=$(cat node_modules/.pkg-hash 2>/dev/null || echo "")
+PKG_HASH=$( (cd "$BRIDGE_DIR" && md5sum package.json) 2>/dev/null | cut -d" " -f1 || true )
+OLD_HASH=$(cat "$BRIDGE_DIR/node_modules/.pkg-hash" 2>/dev/null || echo "")
 if [ ! -d "$BRIDGE_DIR/node_modules/ws" ] || [ ! -d "$BRIDGE_DIR/node_modules/minecraft-protocol" ] || [ "$PKG_HASH" != "$OLD_HASH" ]; then
   for i in 1 2 3; do
     (cd "$BRIDGE_DIR" && npm install --no-audit --no-fund >npm-install.log 2>&1) && { echo "$PKG_HASH" > "$BRIDGE_DIR/node_modules/.pkg-hash"; break; }
